@@ -34,7 +34,6 @@
 		"semantic-release": "^25.0.9",
 		"tsdown": "latest",
 		"tstyche": "^7.2.5",
-		"type-fest": "^4.41.0",
 		"typescript": "5.8.3"
 	},
 	"license": "MIT",

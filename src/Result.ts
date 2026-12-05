@@ -1,4 +1,8 @@
-import type { UnknownRecord, Simplify, Promisable } from 'type-fest';
+// Local copies of three type-fest helpers. Bundling type-fest's declarations into `dist` also
+// shipped its global `SymbolConstructor.observable` augmentation to every consumer.
+type UnknownRecord = Record<PropertyKey, unknown>;
+type Simplify<T> = { [K in keyof T]: T[K] } & {};
+type Promisable<T> = T | PromiseLike<T>;
 
 // Type-only key for the phantom parameters. It has no runtime value, and as a symbol it stays out
 // of string-keyed autocomplete.

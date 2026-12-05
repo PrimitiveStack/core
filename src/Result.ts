@@ -1,11 +1,14 @@
-import { toPairs } from 'ramda';
 import type { UnknownRecord, Simplify, Promisable } from 'type-fest';
+
+// Type-only key for the phantom parameters. It has no runtime value, and as a symbol it stays out
+// of string-keyed autocomplete.
+declare const phantom: unique symbol;
 
 // `E` is a phantom parameter: it exists only in the type, so a bare `Ok` still carries an error type.
 // `declare` emits no runtime property. The optional property makes `Ok<number, string>` and
 // `Ok<number, number>` different types, and keeps `Ok<number, never>` assignable to both.
-export class Ok<T, E = never> {
-  declare readonly phantomError?: E;
+export class Ok<out T, out E = never> {
+  declare readonly [phantom]?: E;
   readonly isOk = true;
   readonly value: T;
 
@@ -17,15 +20,15 @@ export class Ok<T, E = never> {
     return this.value;
   }
 
-  get unwrapped() {
+  merge(): T | E {
     return this.value;
   }
 }
 
 // `T` is a phantom parameter: it exists only in the type, so a bare `Err` still carries a success type.
 // `declare` emits no runtime property. `Err<never, E>` stays assignable to `Err<number, E>`.
-export class Err<T, E> {
-  declare readonly phantomValue?: T;
+export class Err<out T, out E> {
+  declare readonly [phantom]?: T;
   readonly isOk = false;
   readonly error: E;
 
@@ -38,12 +41,12 @@ export class Err<T, E> {
     throw this.error;
   }
 
-  get unwrapped() {
+  merge(): T | E {
     return this.error;
   }
 }
 
-export type Result<T, E> = Ok<T, E> | Err<T, E>;
+export type Result<T, E = never> = Ok<T, E> | Err<T, E>;
 
 export function ok(): Ok<undefined>;
 export function ok<T>(value: T): Ok<T>;
@@ -60,16 +63,21 @@ export function err(error?: unknown) {
 export namespace Result {
   type UnknownResult = Result<unknown, unknown>;
 
-  type MappedOkValues<T> = Simplify<{
-    [i in keyof T]: T[i] extends Result<infer TOk, unknown> ? TOk : never;
-  }>;
+  type OkValue<TEntry> = TEntry extends Result<infer TOk, unknown> ? TOk : never;
 
-  type GetErrValue<T, TValue extends keyof T = keyof T> = T[TValue] extends Result<
-    unknown,
-    infer TErr
-  >
-    ? TErr
-    : never;
+  // Tuples keep their shape but drop `readonly`. Records keep only string keys, as `Object.keys` does.
+  type MappedOkValues<T> = T extends readonly unknown[]
+    ? { -readonly [i in keyof T]: OkValue<T[i]> }
+    : Simplify<{ [K in keyof T as K extends symbol ? never : K]: OkValue<T[K]> }>;
+
+  type EntryKeys<T> = T extends readonly unknown[] ? number : Exclude<keyof T, symbol>;
+
+  // No entries means no possible Err, so the error type is `never`, not `unknown`.
+  type GetErrValue<T, TEntries = T[EntryKeys<T> & keyof T]> = [TEntries] extends [never]
+    ? never
+    : TEntries extends Result<unknown, infer TErr>
+      ? TErr
+      : never;
 
   // Each entry may be a Result, a Promise of one, or a function returning either.
   type MappedReturnType<T> = {
@@ -80,9 +88,9 @@ export namespace Result {
   type AnyEntry = Promisable<UnknownResult> | (() => Promisable<UnknownResult>);
 
   type SyncTuple = readonly SyncEntry[];
-  type SyncRecord = Record<PropertyKey, SyncEntry>;
+  type SyncRecord = Record<string, SyncEntry>;
   type AnyTuple = readonly AnyEntry[];
-  type AnyRecord = Record<PropertyKey, AnyEntry>;
+  type AnyRecord = Record<string, AnyEntry>;
 
   type EntryReturn<TEntry> = TEntry extends () => infer TReturn ? TReturn : TEntry;
 
@@ -114,7 +122,7 @@ export namespace Result {
     results: TResultsTuple,
   ): Result<
     MappedOkValues<MappedReturnType<TResultsTuple>>,
-    GetErrValue<MappedReturnType<TResultsTuple>, number>
+    GetErrValue<MappedReturnType<TResultsTuple>>
   >;
 
   export function combine<TResultsRecord extends SyncRecord>(
@@ -131,7 +139,7 @@ export namespace Result {
     TResultsTuple,
     Result<
       MappedOkValues<MappedReturnType<TResultsTuple>>,
-      GetErrValue<MappedReturnType<TResultsTuple>, number>
+      GetErrValue<MappedReturnType<TResultsTuple>>
     >
   >;
 
@@ -149,7 +157,7 @@ export namespace Result {
     const isTuple = Array.isArray(results);
     const entries: (readonly [PropertyKey, AnyEntry])[] = isTuple
       ? (results as AnyTuple).map((entry, index) => [index, entry] as const)
-      : toPairs(results as AnyRecord);
+      : Object.entries(results);
     const unwrappedOkValues: unknown[] | UnknownRecord = isTuple ? [] : {};
 
     const collect = (key: PropertyKey, value: unknown) => {

@@ -11,7 +11,26 @@ describe('ok and err at runtime', () => {
   });
 });
 
+describe('merge', () => {
+  test('returns the value of an Ok and the error of an Err', () => {
+    expect(ok(1).merge()).toBe(1);
+    expect(err('x').merge()).toBe('x');
+  });
+});
+
 describe('Result.combine with sync entries', () => {
+  test('an empty input is Ok', () => {
+    expect(Result.combine([])).toEqual(ok([]));
+    expect(Result.combine({})).toEqual(ok({}));
+  });
+
+  test('ignores symbol keys in a record', () => {
+    const key = Symbol('key');
+    const result = Result.combine({ [key]: err('skipped'), a: ok(1) });
+
+    expect(result.isOk && result.value).toEqual({ a: 1 });
+  });
+
   test('returns a plain Result, not a Promise', () => {
     const result = Result.combine([ok(1), () => ok(2)] as const);
 

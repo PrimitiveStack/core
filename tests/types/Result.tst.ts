@@ -53,6 +53,29 @@ describe('ok and err', () => {
   });
 });
 
+describe('Result defaults', () => {
+  test('Result error type defaults to never', () => {
+    expect<Result<number>>().type.toBe<Result<number, never>>();
+  });
+});
+
+describe('phantom keys', () => {
+  test('do not appear among the string keys', () => {
+    expect<Extract<keyof Ok<number, string>, string>>().type.toBe<
+      'isOk' | 'value' | 'getOrThrow' | 'merge'
+    >();
+    expect<Extract<keyof Err<number, string>, string>>().type.toBe<
+      'isOk' | 'error' | 'getOrThrow' | 'merge'
+    >();
+  });
+});
+
+describe('merge', () => {
+  test('returns the success or the error type', () => {
+    expect<ReturnType<Result<number, string>['merge']>>().type.toBe<number | string>();
+  });
+});
+
 describe('Result passed through a generic function', () => {
   test('a bare ok() keeps the error type assignable', () => {
     const fromOk = passThrough(ok(1));
@@ -71,14 +94,14 @@ describe('Result.combine with sync entries', () => {
   test('only Ok entries have error type never', () => {
     const allOk = Result.combine([ok(1), () => ok('x')] as const);
 
-    expect(allOk).type.toBe<Result<readonly [number, string], never>>();
+    expect(allOk).type.toBe<Result<[number, string], never>>();
   });
 
   test('an Ok and an Err keep the Err error type', () => {
     const mixed = Result.combine([ok(1), err('boom' as const)] as const);
 
-    expect(mixed).type.toBe<Result<readonly [number, never], 'boom'>>();
-    expect(mixed).type.not.toBe<Result<readonly [number, never], 'other'>>();
+    expect(mixed).type.toBe<Result<[number, never], 'boom'>>();
+    expect(mixed).type.not.toBe<Result<[number, never], 'other'>>();
   });
 
   test('a record gives the same result', () => {
@@ -90,7 +113,24 @@ describe('Result.combine with sync entries', () => {
   test('is assignable to a Result with a wider error type', () => {
     const allOk = Result.combine([ok(1), ok(2)] as const);
 
-    expect(allOk).type.toBeAssignableTo<Result<readonly [number, number], string>>();
+    expect(allOk).type.toBeAssignableTo<Result<[number, number], string>>();
+  });
+});
+
+describe('Result.combine edge cases', () => {
+  test('an empty tuple cannot fail', () => {
+    expect(Result.combine([] as const)).type.toBe<Result<[], never>>();
+  });
+
+  test('an empty record cannot fail', () => {
+    expect(Result.combine({})).type.toBe<Result<{}, never>>();
+  });
+
+  test('symbol keys are not part of the record result', () => {
+    const key = Symbol('key');
+    const record = Result.combine({ [key]: err('skipped' as const), a: ok(1) });
+
+    expect(record).type.toBe<Result<{ a: number }, never>>();
   });
 });
 
@@ -98,13 +138,13 @@ describe('Result.combine with promises', () => {
   test('a promise entry returns a Promise', () => {
     const value = Result.combine([ok(1), Promise.resolve(err('boom' as const))] as const);
 
-    expect(value).type.toBe<Promise<Result<readonly [number, never], 'boom'>>>();
+    expect(value).type.toBe<Promise<Result<[number, never], 'boom'>>>();
   });
 
   test('a function returning a promise returns a Promise', () => {
     const getter = Result.combine([() => Promise.resolve(ok(1))] as const);
 
-    expect(getter).type.toBe<Promise<Result<readonly [number], never>>>();
+    expect(getter).type.toBe<Promise<Result<[number], never>>>();
   });
 
   test('a record with a promise returns a Promise', () => {
@@ -117,8 +157,8 @@ describe('Result.combine with promises', () => {
     const value = Result.combine([ok(true), maybe] as const);
 
     expect(value).type.toBe<
-      | Result<readonly [boolean, number], string>
-      | Promise<Result<readonly [boolean, number], string>>
+      | Result<[boolean, number], string>
+      | Promise<Result<[boolean, number], string>>
     >();
   });
 

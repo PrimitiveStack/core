@@ -4,6 +4,9 @@ type UnknownRecord = Record<PropertyKey, unknown>;
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
 type Promisable<T> = T | PromiseLike<T>;
 
+// One handler per branch. `match` returns the union of the two handlers' return types.
+type MatchHandlers<T, E, A, B> = { ok: (value: T) => A; err: (error: E) => B };
+
 // Type-only key for the phantom parameters. It has no runtime value, and as a symbol it stays out
 // of string-keyed autocomplete.
 declare const phantom: unique symbol;
@@ -27,6 +30,11 @@ export class Ok<out T, out E = never> {
   merge(): T | E {
     return this.value;
   }
+
+  /** Calls `handlers.ok` with the value and returns its result. */
+  match<A, B>(handlers: MatchHandlers<T, E, A, B>): A | B {
+    return handlers.ok(this.value);
+  }
 }
 
 // `T` is a phantom parameter: it exists only in the type, so a bare `Err` still carries a success type.
@@ -48,6 +56,11 @@ export class Err<out T, out E> {
   merge(): T | E {
     return this.error;
   }
+
+  /** Calls `handlers.err` with the error and returns its result. */
+  match<A, B>(handlers: MatchHandlers<T, E, A, B>): A | B {
+    return handlers.err(this.error);
+  }
 }
 
 export type Result<T, E = never> = Ok<T, E> | Err<T, E>;
@@ -66,6 +79,8 @@ export function err(error?: unknown) {
 
 export namespace Result {
   type UnknownResult = Result<unknown, unknown>;
+  type UnknownHandlers = MatchHandlers<unknown, unknown, unknown, unknown>;
+  type MatchArgs = [UnknownResult, UnknownHandlers] | [UnknownHandlers];
 
   type OkValue<TEntry> = TEntry extends Result<infer TOk, unknown> ? TOk : never;
 
@@ -194,5 +209,28 @@ export namespace Result {
     };
 
     return run(0);
+  }
+
+  /**
+   * Matches a Result by branch, the same as `result.match(handlers)`.
+   * A handler that throws propagates the thrown value unchanged.
+   */
+  export function match<T, E, A, B>(
+    result: Result<T, E>,
+    handlers: MatchHandlers<T, E, A, B>,
+  ): A | B;
+
+  /**
+   * Returns a function that matches a Result by branch, for pipes and `map`.
+   * `Result.match(handlers)(result)` is the same as `result.match(handlers)`.
+   */
+  export function match<T, E, A, B>(
+    handlers: MatchHandlers<T, E, A, B>,
+  ): (result: Result<T, E>) => A | B;
+
+  export function match(...args: MatchArgs): unknown {
+    return args.length === 2
+      ? args[0].match(args[1])
+      : (result: UnknownResult) => result.match(args[0]);
   }
 }

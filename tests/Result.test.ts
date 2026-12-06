@@ -111,3 +111,80 @@ describe('Result.combine with promises', () => {
     expect(isPromise(result)).toBe(false);
   });
 });
+
+describe('match', () => {
+  const caught = (run: () => unknown) => {
+    try {
+      run();
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  };
+
+  const handlers = {
+    ok: (value: number) => value * 10,
+    err: (error: string) => error.length,
+  };
+
+  test('ok calls the ok handler with the value', () => {
+    expect(ok(2).match({ ok: (value) => value * 10, err: () => 0 })).toBe(20);
+  });
+
+  test('err calls the err handler with the error', () => {
+    expect(err('abc').match({ ok: () => 0, err: (error) => error.length })).toBe(3);
+  });
+
+  test('calls only the handler for the branch the Result holds', () => {
+    const calls: string[] = [];
+
+    ok(1).match({ ok: () => calls.push('ok'), err: () => calls.push('err') });
+    err('x').match({ ok: () => calls.push('ok'), err: () => calls.push('err') });
+
+    expect(calls).toEqual(['ok', 'err']);
+  });
+
+  test('works on a Result that has not been narrowed', () => {
+    const results: Result<number, string>[] = [ok(1), err('x')];
+    const labels = results.map((result) =>
+      result.match({ ok: (value) => `ok ${value}`, err: (error) => `err ${error}` }),
+    );
+
+    expect(labels).toEqual(['ok 1', 'err x']);
+  });
+
+  test('await resolves an async handler, so no matchAsync is needed', async () => {
+    const output = await ok(2).match({ ok: async (value) => value * 10, err: async () => 0 });
+
+    expect(output).toBe(20);
+  });
+
+  test('a throwing handler propagates its thrown value unchanged', () => {
+    const thrown = { status: 400 };
+    const throwing = (): never => {
+      throw thrown;
+    };
+
+    expect(caught(() => ok(1).match({ ok: throwing, err: () => 0 }))).toBe(thrown);
+    expect(caught(() => err('x').match({ ok: () => 0, err: throwing }))).toBe(thrown);
+    expect(caught(() => Result.match(err('x'), { ok: () => 0, err: throwing }))).toBe(thrown);
+  });
+
+  test('Result.match(result, handlers) gives the same result as the method', () => {
+    expect(Result.match(ok(2), handlers)).toBe(20);
+    expect(Result.match(err('abc'), handlers)).toBe(3);
+  });
+
+  test('Result.match(handlers)(result) gives the same result as the method', () => {
+    const toNumber = Result.match(handlers);
+
+    expect(toNumber(ok(2))).toBe(20);
+    expect(toNumber(err('abc'))).toBe(3);
+  });
+
+  test('the data-last form works inside map', () => {
+    const results: Result<number, string>[] = [ok(2), err('abc')];
+
+    expect(results.map(Result.match(handlers))).toEqual([20, 3]);
+  });
+});

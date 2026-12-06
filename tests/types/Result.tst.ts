@@ -2,6 +2,7 @@ import { describe, expect, test } from 'tstyche';
 import { err, ok, Result, type Err, type Ok } from '../../src/Result';
 
 declare const maybe: Result<number, string> | Promise<Result<number, string>>;
+declare const result: Result<number, string>;
 
 // A bare ok() or err() must not turn the other type parameter into unknown.
 declare function passThrough<T, E>(result: Result<T, E>): Result<T, E>;
@@ -62,10 +63,10 @@ describe('Result defaults', () => {
 describe('phantom keys', () => {
   test('do not appear among the string keys', () => {
     expect<Extract<keyof Ok<number, string>, string>>().type.toBe<
-      'isOk' | 'value' | 'getOrThrow' | 'merge'
+      'isOk' | 'value' | 'getOrThrow' | 'merge' | 'match'
     >();
     expect<Extract<keyof Err<number, string>, string>>().type.toBe<
-      'isOk' | 'error' | 'getOrThrow' | 'merge'
+      'isOk' | 'error' | 'getOrThrow' | 'merge' | 'match'
     >();
   });
 });
@@ -166,5 +167,90 @@ describe('Result.combine with promises', () => {
     const value = Result.combine([ok(1), ok(2)] as const);
 
     expect(value).type.not.toBeAssignableTo<Promise<unknown>>();
+  });
+});
+
+describe('match', () => {
+  test('the return type is the union of the two handler return types', () => {
+    const output = result.match({
+      ok: (value) => value.toFixed(),
+      err: (error) => error.length,
+    });
+
+    expect(output).type.toBe<string | number>();
+  });
+
+  test('the ok handler receives T and the err handler receives E', () => {
+    result.match({
+      // A number has no toUpperCase, so this handler must not compile.
+      // @ts-expect-error Property 'toUpperCase' does not exist
+      ok: (value) => value.toUpperCase(),
+      // A string has no toFixed, so this handler must not compile.
+      // @ts-expect-error Property 'toFixed' does not exist
+      err: (error) => error.toFixed(),
+    });
+  });
+
+  test('omitting a handler does not compile', () => {
+    // A handler is missing, so the call must not compile.
+    // @ts-expect-error Property 'err' is missing
+    result.match({ ok: (value: number) => value });
+    // @ts-expect-error Property 'ok' is missing
+    result.match({ err: (error: string) => error });
+  });
+
+  test('works on an unnarrowed Result<T, E>', () => {
+    const output = result.match({ ok: (value) => value + 1, err: (error) => error.length });
+
+    expect(output).type.toBe<number>();
+  });
+
+  test('the data-first form returns the union of the two handler return types', () => {
+    const output = Result.match(result, {
+      ok: (value) => value.toFixed(),
+      err: (error) => error.length,
+    });
+
+    expect(output).type.toBe<string | number>();
+  });
+
+  test('the data-first form types the handlers with T and E', () => {
+    Result.match(result, {
+      // A number has no toUpperCase, so this handler must not compile.
+      // @ts-expect-error Property 'toUpperCase' does not exist
+      ok: (value) => value.toUpperCase(),
+      // A string has no toFixed, so this handler must not compile.
+      // @ts-expect-error Property 'toFixed' does not exist
+      err: (error) => error.toFixed(),
+    });
+  });
+
+  test('the data-first form rejects a missing handler', () => {
+    // A handler is missing, so the call must not compile.
+    // @ts-expect-error Argument of type '{ ok: (value: number) => number; }' is not assignable
+    Result.match(result, { ok: (value: number) => value });
+  });
+
+  test('the data-last form returns a function from Result<T, E>', () => {
+    const toText = Result.match({
+      ok: (value: number) => value.toFixed(),
+      err: (error: string) => error.toUpperCase(),
+    });
+
+    expect(toText).type.toBe<(result: Result<number, string>) => string>();
+  });
+
+  test('the data-last form infers T and E from where it is used', () => {
+    const texts = [result].map(
+      Result.match({ ok: (value) => value.toFixed(), err: (error) => error.toUpperCase() }),
+    );
+
+    expect(texts).type.toBe<string[]>();
+  });
+
+  test('the data-last form rejects a missing handler', () => {
+    // A handler is missing, so the call must not compile.
+    // @ts-expect-error Argument of type '{ ok: (value: number) => number; }' is not assignable
+    Result.match({ ok: (value: number) => value });
   });
 });

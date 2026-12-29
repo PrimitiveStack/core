@@ -77,160 +77,173 @@ export function err(error?: unknown) {
   return new Err<never, unknown>(error);
 }
 
-export namespace Result {
-  type UnknownResult = Result<unknown, unknown>;
-  type UnknownHandlers = MatchHandlers<unknown, unknown, unknown, unknown>;
-  type MatchArgs = [UnknownResult, UnknownHandlers] | [UnknownHandlers];
+type UnknownResult = Result<unknown, unknown>;
+type UnknownHandlers = MatchHandlers<unknown, unknown, unknown, unknown>;
+type MatchArgs = [UnknownResult, UnknownHandlers] | [UnknownHandlers];
 
-  type OkValue<TEntry> = TEntry extends Result<infer TOk, unknown> ? TOk : never;
+type OkValue<TEntry> = TEntry extends Result<infer TOk, unknown> ? TOk : never;
 
-  // Tuples keep their shape but drop `readonly`. Records keep only string keys, as `Object.keys` does.
-  type MappedOkValues<T> = T extends readonly unknown[]
-    ? { -readonly [i in keyof T]: OkValue<T[i]> }
-    : Simplify<{ [K in keyof T as K extends symbol ? never : K]: OkValue<T[K]> }>;
+// Tuples keep their shape but drop `readonly`. Records keep only string keys, as `Object.keys` does.
+type MappedOkValues<T> = T extends readonly unknown[]
+  ? { -readonly [i in keyof T]: OkValue<T[i]> }
+  : Simplify<{ [K in keyof T as K extends symbol ? never : K]: OkValue<T[K]> }>;
 
-  type EntryKeys<T> = T extends readonly unknown[] ? number : Exclude<keyof T, symbol>;
+type EntryKeys<T> = T extends readonly unknown[] ? number : Exclude<keyof T, symbol>;
 
-  // No entries means no possible Err, so the error type is `never`, not `unknown`.
-  type GetErrValue<T, TEntries = T[EntryKeys<T> & keyof T]> = [TEntries] extends [never]
-    ? never
-    : TEntries extends Result<unknown, infer TErr>
-      ? TErr
-      : never;
+// No entries means no possible Err, so the error type is `never`, not `unknown`.
+type GetErrValue<T, TEntries = T[EntryKeys<T> & keyof T]> = [TEntries] extends [never]
+  ? never
+  : TEntries extends Result<unknown, infer TErr>
+    ? TErr
+    : never;
 
-  // Each entry may be a Result, a Promise of one, or a function returning either.
-  type MappedReturnType<T> = {
-    [i in keyof T]: Awaited<T[i] extends () => infer TReturn ? TReturn : T[i]>;
-  };
+// Each entry may be a Result, a Promise of one, or a function returning either.
+type MappedReturnType<T> = {
+  [i in keyof T]: Awaited<T[i] extends () => infer TReturn ? TReturn : T[i]>;
+};
 
-  type SyncEntry = UnknownResult | (() => UnknownResult);
-  type AnyEntry = Promisable<UnknownResult> | (() => Promisable<UnknownResult>);
+type SyncEntry = UnknownResult | (() => UnknownResult);
+type AnyEntry = Promisable<UnknownResult> | (() => Promisable<UnknownResult>);
 
-  type SyncTuple = readonly SyncEntry[];
-  type SyncRecord = Record<string, SyncEntry>;
-  type AnyTuple = readonly AnyEntry[];
-  type AnyRecord = Record<string, AnyEntry>;
+type SyncTuple = readonly SyncEntry[];
+type SyncRecord = Record<string, SyncEntry>;
+type AnyTuple = readonly AnyEntry[];
+type AnyRecord = Record<string, AnyEntry>;
 
-  type EntryReturn<TEntry> = TEntry extends () => infer TReturn ? TReturn : TEntry;
+type EntryReturn<TEntry> = TEntry extends () => infer TReturn ? TReturn : TEntry;
 
-  // True only when the entry is always a promise. A `Result | Promise<Result>` entry is not.
-  type IsDefinitelyPromise<TEntry> = [EntryReturn<TEntry>] extends [PromiseLike<unknown>]
+// True only when the entry is always a promise. A `Result | Promise<Result>` entry is not.
+type IsDefinitelyPromise<TEntry> = [EntryReturn<TEntry>] extends [PromiseLike<unknown>]
+  ? true
+  : false;
+
+type DefinitePromiseFlags<T> = { [i in keyof T]: IsDefinitelyPromise<T[i]> };
+
+type HasDefinitePromise<T> = T extends readonly unknown[]
+  ? true extends DefinitePromiseFlags<T>[number]
+    ? true
+    : false
+  : true extends DefinitePromiseFlags<T>[keyof T]
     ? true
     : false;
 
-  type DefinitePromiseFlags<T> = { [i in keyof T]: IsDefinitelyPromise<T[i]> };
+// A definite promise forces a Promise. A maybe-promise entry gives Result | Promise<Result>.
+type Pending<T, TResult> =
+  HasDefinitePromise<T> extends true ? Promise<TResult> : TResult | Promise<TResult>;
 
-  type HasDefinitePromise<T> = T extends readonly unknown[]
-    ? true extends DefinitePromiseFlags<T>[number]
-      ? true
-      : false
-    : true extends DefinitePromiseFlags<T>[keyof T]
-      ? true
-      : false;
+function isPromiseLike(value: unknown): value is PromiseLike<UnknownResult> {
+  return typeof (value as { then?: unknown } | undefined)?.then === 'function';
+}
 
-  // A definite promise forces a Promise. A maybe-promise entry gives Result | Promise<Result>.
-  type Pending<T, TResult> =
-    HasDefinitePromise<T> extends true ? Promise<TResult> : TResult | Promise<TResult>;
+// Sync entries only: returns a Result.
+/**
+ * Combines a tuple or record of Results, or of functions returning them.
+ * Entries are handled in order, one at a time: a function is not called, and the next entry is not
+ * awaited, until the previous one has resolved to Ok. The first Err is returned and ends the run.
+ * Promises that were already created before the call are already running.
+ * If the run ends before reaching one of them, its rejection is ignored.
+ */
+function combine<const TResultsTuple extends SyncTuple>(
+  results: TResultsTuple,
+): Result<
+  MappedOkValues<MappedReturnType<TResultsTuple>>,
+  GetErrValue<MappedReturnType<TResultsTuple>>
+>;
 
-  function isPromiseLike(value: unknown): value is PromiseLike<UnknownResult> {
-    return typeof (value as { then?: unknown } | undefined)?.then === 'function';
-  }
+function combine<TResultsRecord extends SyncRecord>(
+  results: TResultsRecord,
+): Result<
+  MappedOkValues<MappedReturnType<TResultsRecord>>,
+  GetErrValue<MappedReturnType<TResultsRecord>>
+>;
 
-  // Sync entries only: returns a Result.
-  export function combine<const TResultsTuple extends SyncTuple>(
-    results: TResultsTuple,
-  ): Result<
+// At least one entry may be a promise: returns a Promise, or Result | Promise when a promise is only possible.
+function combine<const TResultsTuple extends AnyTuple>(
+  results: TResultsTuple,
+): Pending<
+  TResultsTuple,
+  Result<
     MappedOkValues<MappedReturnType<TResultsTuple>>,
     GetErrValue<MappedReturnType<TResultsTuple>>
-  >;
+  >
+>;
 
-  export function combine<TResultsRecord extends SyncRecord>(
-    results: TResultsRecord,
-  ): Result<
+function combine<TResultsRecord extends AnyRecord>(
+  results: TResultsRecord,
+): Pending<
+  TResultsRecord,
+  Result<
     MappedOkValues<MappedReturnType<TResultsRecord>>,
     GetErrValue<MappedReturnType<TResultsRecord>>
-  >;
+  >
+>;
 
-  // At least one entry may be a promise: returns a Promise, or Result | Promise when a promise is only possible.
-  export function combine<const TResultsTuple extends AnyTuple>(
-    results: TResultsTuple,
-  ): Pending<
-    TResultsTuple,
-    Result<
-      MappedOkValues<MappedReturnType<TResultsTuple>>,
-      GetErrValue<MappedReturnType<TResultsTuple>>
-    >
-  >;
+function combine(results: AnyTuple | AnyRecord): unknown {
+  const isTuple = Array.isArray(results);
+  const entries: (readonly [PropertyKey, AnyEntry])[] = isTuple
+    ? (results as AnyTuple).map((entry, index) => [index, entry] as const)
+    : Object.entries(results);
+  const unwrappedOkValues: unknown[] | UnknownRecord = isTuple ? [] : {};
 
-  export function combine<TResultsRecord extends AnyRecord>(
-    results: TResultsRecord,
-  ): Pending<
-    TResultsRecord,
-    Result<
-      MappedOkValues<MappedReturnType<TResultsRecord>>,
-      GetErrValue<MappedReturnType<TResultsRecord>>
-    >
-  >;
+  const collect = (key: PropertyKey, value: unknown) => {
+    if (Array.isArray(unwrappedOkValues)) unwrappedOkValues.push(value);
+    else unwrappedOkValues[key] = value;
+  };
 
-  export function combine(results: AnyTuple | AnyRecord): unknown {
-    const isTuple = Array.isArray(results);
-    const entries: (readonly [PropertyKey, AnyEntry])[] = isTuple
-      ? (results as AnyTuple).map((entry, index) => [index, entry] as const)
-      : Object.entries(results);
-    const unwrappedOkValues: unknown[] | UnknownRecord = isTuple ? [] : {};
+  // Runs entries in order. Stays sync until an entry is a promise, then continues as a promise.
+  const run = (start: number): UnknownResult | Promise<UnknownResult> => {
+    for (let i = start; i < entries.length; i++) {
+      const [key, entry] = entries[i]!;
+      const pending = typeof entry === 'function' ? entry() : entry;
 
-    const collect = (key: PropertyKey, value: unknown) => {
-      if (Array.isArray(unwrappedOkValues)) unwrappedOkValues.push(value);
-      else unwrappedOkValues[key] = value;
-    };
+      if (isPromiseLike(pending)) {
+        return Promise.resolve(pending).then((result) => {
+          if (!result.isOk) return result;
 
-    // Runs entries in order. Stays sync until an entry is a promise, then continues as a promise.
-    const run = (start: number): UnknownResult | Promise<UnknownResult> => {
-      for (let i = start; i < entries.length; i++) {
-        const [key, entry] = entries[i]!;
-        const pending = typeof entry === 'function' ? entry() : entry;
+          collect(key, result.value);
 
-        if (isPromiseLike(pending)) {
-          return Promise.resolve(pending).then((result) => {
-            if (!result.isOk) return result;
-
-            collect(key, result.value);
-
-            return run(i + 1);
-          });
-        }
-
-        if (!pending.isOk) return pending;
-
-        collect(key, pending.value);
+          return run(i + 1);
+        });
       }
 
-      return ok(unwrappedOkValues);
-    };
+      if (!pending.isOk) return pending;
 
-    return run(0);
-  }
+      collect(key, pending.value);
+    }
 
-  /**
-   * Matches a Result by branch, the same as `result.match(handlers)`.
-   * A handler that throws propagates the thrown value unchanged.
-   */
-  export function match<T, E, A, B>(
-    result: Result<T, E>,
-    handlers: MatchHandlers<T, E, A, B>,
-  ): A | B;
+    return ok(unwrappedOkValues);
+  };
 
-  /**
-   * Returns a function that matches a Result by branch, for pipes and `map`.
-   * `Result.match(handlers)(result)` is the same as `result.match(handlers)`.
-   */
-  export function match<T, E, A, B>(
-    handlers: MatchHandlers<T, E, A, B>,
-  ): (result: Result<T, E>) => A | B;
+  // An early Err skips later entries. Without a handler, a skipped promise that rejects is unhandled.
+  entries
+    .map(([, entry]) => entry)
+    .filter((entry) => entry instanceof Promise)
+    .forEach((promise) => void promise.catch(() => {}));
 
-  export function match(...args: MatchArgs): unknown {
-    return args.length === 2
-      ? args[0].match(args[1])
-      : (result: UnknownResult) => result.match(args[0]);
-  }
+  return run(0);
 }
+
+/**
+ * Matches a Result by branch, the same as `result.match(handlers)`.
+ * A handler that throws propagates the thrown value unchanged.
+ */
+function match<T, E, A, B>(
+  result: Result<T, E>,
+  handlers: MatchHandlers<T, E, A, B>,
+): A | B;
+
+/**
+ * Returns a function that matches a Result by branch, for pipes and `map`.
+ * `Result.match(handlers)(result)` is the same as `result.match(handlers)`.
+ */
+function match<T, E, A, B>(
+  handlers: MatchHandlers<T, E, A, B>,
+): (result: Result<T, E>) => A | B;
+
+function match(...args: MatchArgs): unknown {
+  return args.length === 2
+    ? args[0].match(args[1])
+    : (result: UnknownResult) => result.match(args[0]);
+}
+
+export const Result = { combine, match } as const;

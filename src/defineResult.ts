@@ -2,14 +2,15 @@ import { err, ok, Result } from './Result';
 
 type IsAny<T> = 0 extends 1 & T ? true : false;
 
-// A sync source gives a Result and an async one gives a Promise of it.
+// A sync source gives a Result. An async callback can still throw before returning a promise
+// (or traverse an empty array), so it gives `Result | Promise<Result>`.
 // `any` (from `JSON.parse`, say) and `never` (a function that only throws) count as sync.
 type Wrapped<T, Value, E> = IsAny<T> extends true
   ? Result<Value, E>
   : [T] extends [never]
     ? Result<never, E>
     : T extends PromiseLike<unknown>
-      ? Promise<Result<Value, E>>
+      ? Result<Value, E> | Promise<Result<Value, E>>
       : Result<Value, E>;
 
 const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>

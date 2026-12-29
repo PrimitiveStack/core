@@ -22,7 +22,7 @@ describe('from', () => {
   test('catches a throw that happens before the promise exists', () => {
     const load = (): Promise<string> => fail('early');
 
-    expect<unknown>(Kit.from(load)).toEqual(err('early'));
+    expect(Kit.from(load)).toEqual(err('early'));
   });
 });
 
@@ -30,6 +30,10 @@ describe('traverse', () => {
   test('collects every value in order', () => {
     expect(Kit.traverse([1, 2], (n) => n * 2)).toEqual(ok([2, 4]));
     expect(Kit.traverse([], (n: number) => n)).toEqual(ok([]));
+  });
+
+  test('returns a Result immediately for an empty array even with an async step', () => {
+    expect(Kit.traverse([], async (n: number) => n)).toEqual(ok([]));
   });
 
   test('stops at the first failure', async () => {

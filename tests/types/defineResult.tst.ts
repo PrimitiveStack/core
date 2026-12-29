@@ -5,9 +5,11 @@ import type { Result } from '../../src/Result';
 const Kit = defineResult(() => 'failed' as const);
 
 describe('defineResult', () => {
-  test('from is sync for a sync function and async for an async source', () => {
+  test('from is sync for a sync function and may be sync or async for an async callback', () => {
     expect(Kit.from(() => 1)).type.toBe<Result<number, 'failed'>>();
-    expect(Kit.from(async () => 1)).type.toBe<Promise<Result<number, 'failed'>>>();
+    expect(Kit.from(async () => 1)).type.toBe<
+      Result<number, 'failed'> | Promise<Result<number, 'failed'>>
+    >();
     expect(Kit.from(Promise.resolve(1))).type.toBe<Promise<Result<number, 'failed'>>>();
   });
 
@@ -21,6 +23,8 @@ describe('defineResult', () => {
 
   test('traverse returns an array of the step values', () => {
     expect(Kit.traverse([1], (n) => `${n}`)).type.toBe<Result<string[], 'failed'>>();
-    expect(Kit.traverse([1], async (n) => n)).type.toBe<Promise<Result<number[], 'failed'>>>();
+    expect(Kit.traverse([1], async (n) => n)).type.toBe<
+      Result<number[], 'failed'> | Promise<Result<number[], 'failed'>>
+    >();
   });
 });

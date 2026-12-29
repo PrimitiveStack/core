@@ -26,5 +26,10 @@ describe('defineResult', () => {
     expect(Kit.traverse([1], async (n) => n)).type.toBe<
       Result<number[], 'failed'> | Promise<Result<number[], 'failed'>>
     >();
+    expect(
+      Kit.traverse([], (): never => {
+        throw new Error();
+      }),
+    ).type.toBe<Result<never[], 'failed'>>();
   });
 });

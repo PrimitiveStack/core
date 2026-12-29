@@ -188,3 +188,19 @@ describe('match', () => {
     expect(results.map(Result.match(handlers))).toEqual([20, 3]);
   });
 });
+
+describe('Result.combine with promises it never reaches', () => {
+  test('a later rejection is not left unhandled', async () => {
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', record);
+
+    const later = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('late')), 5));
+    const result = await Result.combine([Promise.resolve(err('first')), later]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    process.off('unhandledRejection', record);
+
+    expect(result).toEqual(err('first'));
+    expect(unhandled).toEqual([]);
+  });
+});

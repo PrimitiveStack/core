@@ -141,6 +141,7 @@ function isPromiseLike(value: unknown): value is PromiseLike<UnknownResult> {
  * Entries are handled in order, one at a time: a function is not called, and the next entry is not
  * awaited, until the previous one has resolved to Ok. The first Err is returned and ends the run.
  * Promises that were already created before the call are already running.
+ * If the run ends before reaching one of them, its rejection is ignored.
  */
 function combine<const TResultsTuple extends SyncTuple>(
   results: TResultsTuple,
@@ -212,6 +213,12 @@ function combine(results: AnyTuple | AnyRecord): unknown {
 
     return ok(unwrappedOkValues);
   };
+
+  // An early Err skips later entries. Without a handler, a skipped promise that rejects is unhandled.
+  entries
+    .map(([, entry]) => entry)
+    .filter((entry) => entry instanceof Promise)
+    .forEach((promise) => void promise.catch(() => {}));
 
   return run(0);
 }

@@ -11,6 +11,15 @@ type MatchHandlers<T, E, A, B> = { ok: (value: T) => A; err: (error: E) => B };
 // of string-keyed autocomplete.
 declare const phantom: unique symbol;
 
+/** Thrown by `getOrThrow` when the error is not an `Error`. The original value is in `cause`. */
+export class ResultError extends Error {
+  override readonly name = 'ResultError';
+
+  constructor(cause: unknown) {
+    super('getOrThrow was called on an Err', { cause });
+  }
+}
+
 // `E` is a phantom parameter: it exists only in the type, so a bare `Ok` still carries an error type.
 // `declare` emits no runtime property. The optional property makes `Ok<number, string>` and
 // `Ok<number, number>` different types, and keeps `Ok<number, never>` assignable to both.
@@ -48,9 +57,11 @@ export class Err<out T, out E> {
     this.error = error;
   }
 
+  /** Throws the error. A value that is not an `Error` is wrapped in a `ResultError` as its `cause`. */
   getOrThrow(): never {
-    // eslint-disable-next-line @typescript-eslint/only-throw-error
-    throw this.error;
+    if (this.error instanceof Error) throw this.error;
+
+    throw new ResultError(this.error);
   }
 
   merge(): T | E {

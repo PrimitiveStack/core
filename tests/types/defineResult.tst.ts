@@ -1,0 +1,26 @@
+import { describe, expect, test } from 'tstyche';
+import { defineResult } from '../../src/defineResult';
+import type { Result } from '../../src/Result';
+
+const Kit = defineResult(() => 'failed' as const);
+
+describe('defineResult', () => {
+  test('from is sync for a sync function and async for an async source', () => {
+    expect(Kit.from(() => 1)).type.toBe<Result<number, 'failed'>>();
+    expect(Kit.from(async () => 1)).type.toBe<Promise<Result<number, 'failed'>>>();
+    expect(Kit.from(Promise.resolve(1))).type.toBe<Promise<Result<number, 'failed'>>>();
+  });
+
+  test('from treats a function that only throws as sync', () => {
+    expect(
+      Kit.from((): never => {
+        throw new Error();
+      }),
+    ).type.toBe<Result<never, 'failed'>>();
+  });
+
+  test('traverse returns an array of the step values', () => {
+    expect(Kit.traverse([1], (n) => `${n}`)).type.toBe<Result<string[], 'failed'>>();
+    expect(Kit.traverse([1], async (n) => n)).type.toBe<Promise<Result<number[], 'failed'>>>();
+  });
+});

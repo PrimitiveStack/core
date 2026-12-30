@@ -1,4 +1,4 @@
-export * from './Nil'
-export * from './Result'
-export * from './Maybe'
-export * from './defineResult'
+export type * from './Nil';
+export * from './Result';
+export type * from './Maybe';
+export * from './defineResult';

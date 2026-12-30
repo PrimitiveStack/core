@@ -1,10 +1,16 @@
 {
 	"name": "@primitivestack/core",
 	"version": "3.0.0",
-	"type": "module",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/PrimitiveStack/core.git"
+	},
 	"files": [
 		"dist"
 	],
+	"type": "module",
+	"sideEffects": false,
 	"main": "./dist/index.cjs",
 	"module": "./dist/index.js",
 	"types": "./dist/index.d.cts",
@@ -15,15 +21,19 @@
 		},
 		"./package.json": "./package.json"
 	},
+	"publishConfig": {
+		"access": "public"
+	},
 	"scripts": {
 		"build": "bun --bun tsdown",
 		"dev": "bun --bun tsdown --watch",
 		"test": "bun test && bun run test:types",
-		"test:types": "tstyche"
+		"test:types": "tstyche",
+		"lint": "oxlint --config oxlint.mjs .",
+		"format:check": "oxfmt --check -c oxfmt.mjs ."
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.2.2",
-		"@primitivestack/config": "0.0.2",
+		"@primitivestack/config": "^2.0.0",
 		"@semantic-release/commit-analyzer": "^13.0.1",
 		"@semantic-release/git": "^11.0.1",
 		"@semantic-release/github": "^12.0.10",
@@ -31,18 +41,16 @@
 		"@semantic-release/release-notes-generator": "^14.1.1",
 		"@types/bun": "^1.4.4",
 		"conventional-changelog-conventionalcommits": "^8.0.0",
+		"oxfmt": "0.85.0",
+		"oxlint": "1.100.0",
+		"oxlint-tsgolint": "7.1.2000",
 		"semantic-release": "^25.0.9",
 		"tsdown": "0.21.0-beta.2",
 		"tstyche": "^7.2.5",
 		"typescript": "5.8.3"
 	},
-	"license": "MIT",
-	"publishConfig": {
-		"access": "public"
-	},
-	"repository": {
-		"type": "git",
-		"url": "git+https://github.com/PrimitiveStack/core.git"
+	"engines": {
+		"node": ">=22"
 	},
 	"packageManager": "bun@1.3.8"
 }

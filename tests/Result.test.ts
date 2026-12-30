@@ -134,6 +134,30 @@ describe('Result.combine with promises', () => {
 
 		expect(isPromise(result)).toBe(false);
 	});
+
+	test('awaits a callable thenable entry', async () => {
+		const fnWithThen: PromiseLike<Result<number, string>> = Object.assign(
+			() => 0,
+			{
+				// oxlint-disable-next-line unicorn/no-thenable -- Regression test specifically verifies callable thenables are awaited.
+				async then<TResult1 = Result<number, string>>(
+					onFulfilled?:
+						| ((
+								value: Result<number, string>,
+						  ) => TResult1 | PromiseLike<TResult1>)
+						| null,
+				) {
+					const value = ok(5);
+					return await Promise.resolve(
+						onFulfilled ? onFulfilled(value) : value,
+					);
+				},
+			},
+		);
+		const result = await Result.combine([() => fnWithThen, ok(2)] as const);
+
+		expect(result).toEqual(ok([5, 2]));
+	});
 });
 
 describe('match', () => {

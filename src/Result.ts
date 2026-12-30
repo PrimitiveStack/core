@@ -1,6 +1,6 @@
-/* oxlint-disable max-classes-per-file -- ResultError, Ok, and Err are the tightly coupled classes of Result. */
 // Local copies of three type-fest helpers. Bundling type-fest's declarations into `dist` also
 // shipped its global `SymbolConstructor.observable` augmentation to every consumer.
+// oxlint-disable-next-line max-classes-per-file -- ResultError, Ok, and Err are the tightly coupled classes of Result.
 type UnknownRecord = Record<PropertyKey, unknown>;
 type Simplify<T> = { [K in keyof T]: T[K] } & Record<never, never>;
 type Promisable<T> = T | PromiseLike<T>;
@@ -159,8 +159,8 @@ type Pending<T, TResult> =
 		: TResult | Promise<TResult>;
 
 const isPromiseLike = (value: unknown): value is PromiseLike<UnknownResult> =>
-	typeof value === 'object' &&
-	value !== null &&
+	((typeof value === 'object' && value !== null) ||
+		typeof value === 'function') &&
 	'then' in value &&
 	typeof value.then === 'function';
 
@@ -224,8 +224,12 @@ function combine(results: AnyTuple | AnyRecord): unknown {
 
 	// Runs entries in order. Stays sync until an entry is a promise, then continues as a promise.
 	const run = (start: number): UnknownResult | Promise<UnknownResult> => {
-		const rest = entries.slice(start);
-		for (const [offset, [key, entry]] of rest.entries()) {
+		for (let index = start; index < entries.length; index += 1) {
+			const current = entries[index];
+			if (current === undefined) {
+				break;
+			}
+			const [key, entry] = current;
 			const pending = typeof entry === 'function' ? entry() : entry;
 
 			if (isPromiseLike(pending)) {
@@ -237,7 +241,7 @@ function combine(results: AnyTuple | AnyRecord): unknown {
 
 					collect(key, result.value);
 
-					return await run(start + offset + 1);
+					return await run(index + 1);
 				};
 
 				return settle();
